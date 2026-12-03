@@ -1,0 +1,39 @@
+{
+ "apk": "fortnite-21-30-0-21088273-android.apk",
+ "sha256": "f9ffd4f00042cfd01589233550b619616a3a62c8c4656082045f2fce99caae58",
+ "size": 135824193,
+ "engine_lib": "lib/arm64-v8a/libUnreal.so",
+ "engine_lib_size": 228923920,
+ "build_string_ascii_offset": "0x1690506",
+ "offsets_verified": {
+  "ProcessRequest_0x089F02F0": "inside exec PT_LOAD, AArch64 prologue sub sp,#0xF0",
+  "SetURL_0x089EDCF8": "inside exec PT_LOAD, AArch64 prologue stur/stp"
+ },
+ "midnight_fix": "kUnrealLibrary/kCurlLibrary libUE4.so -> libUnreal.so (commit 147e5a2)",
+ "top_dirs": {
+  "AndroidManifest.xml": 1,
+  "LICENSE-junit.txt": 1,
+  "META-INF": 1,
+  "androidsupportmultidexversion.txt": 1,
+  "assets": 48,
+  "available.tflite": 1,
+  "available_features.json": 1,
+  "billing.properties": 1,
+  "build-data.properties": 1,
+  "classes.dex": 7,
+  "com": 1,
+  "error_prone": 1,
+  "jsr305_annotations": 1,
+  "junit": 1,
+  "kotlin": 1,
+  "lib": 244,
+  "oom.tflite": 1,
+  "oom_features.json": 1,
+  "realtime.tflite": 1,
+  "realtime_features.json": 1,
+  "res": 4,
+  "resources.arsc": 1,
+  "schemas": 1,
+  "third_party": 1
+ }
+}
