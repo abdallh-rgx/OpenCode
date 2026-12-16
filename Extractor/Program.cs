@@ -2,12 +2,10 @@ using CUE4Parse.FileProvider;
 using CUE4Parse.UE4.Versions;
 using CUE4Parse.UE4.Objects.UObject;
 using CUE4Parse.UE4.Assets.Exports.StaticMesh;
-using CUE4Parse.UE4.Assets.Exports.Texture;
 using CUE4Parse.UE4.Objects.Core.Math;
 using CUE4Parse_Conversion;
 using CUE4Parse_Conversion.Meshes;
 using CUE4Parse_Conversion.Textures;
-using SkiaSharp;
 using Newtonsoft.Json;
 
 var gameDir = Path.GetFullPath("../OGPGM/extracted");
@@ -47,7 +45,6 @@ foreach (var file in provider.Files.Values)
                         export.TryGetValue(out FVector compScale, "RelativeScale3D");
                         if (compScale.IsZero()) compScale = new FVector(1, 1, 1);
 
-                        // إضافة الكائن الأساسي
                         erangelObjects.Add(new
                         {
                             Tile = file.Name,
@@ -79,10 +76,9 @@ foreach (var path in uniqueMeshPaths)
 {
     try
     {
-        var assetPath = path.Split('.')[0].Replace("/Game/", "ShadowTrackerExtra/Content/");
         if (provider.TryLoadObject<UStaticMesh>(path, out var staticMesh))
         {
-            var exporter = new MeshExporter(staticMesh, exportOptions, false);
+            var exporter = new MeshExporter(staticMesh, exportOptions);
             exporter.TryWriteToDir(new DirectoryInfo(meshesDir), out _, out _);
             exportedCount++;
         }
