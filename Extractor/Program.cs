@@ -66,7 +66,7 @@ Console.WriteLine($"Saved {erangelObjects.Count} placements. Exporting {uniqueMe
 
 var exportOptions = new ExporterOptions
 {
-    MeshFormat = EMeshFormat.Gltf2,
+    MeshFormat = EMeshFormat.ActorX,
     TextureFormat = ETextureFormat.Png,
     ExportMaterials = false
 };
@@ -90,4 +90,4 @@ foreach (var path in uniqueMeshPaths)
 }
 
 var exportedFiles = Directory.GetFiles(meshesDir, "*.*", SearchOption.AllDirectories);
-Console.WriteLine($"Successfully exported {exportedCount} meshes ({exportedFiles.Length} total files on disk).");
+Console.WriteLine($"Successfully exported {exportedCount} ActorX meshes ({exportedFiles.Length} files on disk).");
