@@ -1,4 +1,4 @@
-name: Build and Cook Erangel for Fortnite 21.30
+name: Build and Cook Erangel for Fortnite 21.30 (Android_ASTC)
 on:
   workflow_dispatch:
 
@@ -24,6 +24,27 @@ jobs:
         working-directory: Extractor
         run: dotnet run -c Release
 
+      - name: Cleanup Raw PUBG Files to Save Space
+        run: |
+          rm -rf OGPGM Extractor
+          df -h
+
+      - name: Download Android NDK r21e & Commandline Tools
+        run: |
+          mkdir -p android-sdk/cmdline-tools
+          wget -q https://google.com -O ndk.zip
+          unzip -q ndk.zip -d android-sdk/
+          mv android-sdk/android-ndk-r21e android-sdk/ndk-r21e
+          rm -f ndk.zip
+
+          wget -q https://google.com -O cmdtools.zip
+          unzip -q cmdtools.zip -d android-sdk/cmdline-tools/
+          mv android-sdk/cmdline-tools/cmdline-tools android-sdk/cmdline-tools/latest
+          rm -f cmdtools.zip
+
+          yes | android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=android-sdk "platforms;android-28" "build-tools;28.0.3" "platform-tools" > /dev/null
+          sudo chmod -R 777 android-sdk
+
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v3
         with:
@@ -31,7 +52,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GHCR_TOKEN }}
 
-      - name: Build Map & Cook for Android_ASTC in UE 5.0.0
+      - name: Compile Android Modules, Build Map & Cook Android_ASTC
         run: |
           set -o pipefail
           mkdir -p UE5Project/Content UE5Project/Intermediate UE5Project/Saved
@@ -52,34 +73,47 @@ jobs:
 
           docker run --rm \
             -v "${{ github.workspace }}:/github/workspace" \
-            ghcr.io/epicgames/unreal-engine:dev-5.0.0 \
-            /home/ue4/UnrealEngine/Engine/Binaries/Linux/UnrealEditor-Cmd \
-            "/github/workspace/UE5Project/FortniteGame.uproject" \
-            -ExecutePythonScript="/github/workspace/Scripts/build_erangel.py" \
-            -NullRHI -NoSound -Unattended -stdout -FullStdOutLogOutput | tee build_map.log
+            -e ANDROID_HOME="/github/workspace/android-sdk" \
+            -e ANDROID_NDK_ROOT="/github/workspace/android-sdk/ndk-r21e" \
+            -e NDKROOT="/github/workspace/android-sdk/ndk-r21e" \
+            ghcr.io/epicgames/unreal-engine:dev-slim-5.0.0 \
+            bash -c "
+              set -e
+              echo '=== 1. Building Android Target Platform Modules ==='
+              /home/ue4/UnrealEngine/Engine/Build/BatchFiles/Linux/Build.sh UnrealEditor Linux Development \
+                -Module=AndroidTargetPlatform \
+                -Module=Android_ASTCTargetPlatform \
+                -Module=AndroidPlatformEditor \
+                -Module=TextureFormatASTC \
+                -NoHotReload -Progress
 
-          sudo chmod -R 777 "${{ github.workspace }}"
+              echo '=== 2. Building Erangel Map via Python ==='
+              /home/ue4/UnrealEngine/Engine/Binaries/Linux/UnrealEditor-Cmd \
+                '/github/workspace/UE5Project/FortniteGame.uproject' \
+                -ExecutePythonScript='/github/workspace/Scripts/build_erangel.py' \
+                -NullRHI -NoSound -Unattended -stdout -FullStdOutLogOutput | tee /github/workspace/build_map.log
 
-          docker run --rm \
-            -v "${{ github.workspace }}:/github/workspace" \
-            ghcr.io/epicgames/unreal-engine:dev-5.0.0 \
-            /home/ue4/UnrealEngine/Engine/Binaries/Linux/UnrealEditor-Cmd \
-            "/github/workspace/UE5Project/FortniteGame.uproject" \
-            -run=Cook -TargetPlatform=Android_ASTC -Map=/Game/Athena/Maps/Erangel_Main \
-            -CookAll -Compressed -Unattended -NullRHI -stdout -FullStdOutLogOutput | tee cook_map.log
+              echo '=== 3. Cooking Map for Android_ASTC ==='
+              /home/ue4/UnrealEngine/Engine/Binaries/Linux/UnrealEditor-Cmd \
+                '/github/workspace/UE5Project/FortniteGame.uproject' \
+                -run=Cook -TargetPlatform=Android_ASTC -Map=/Game/Athena/Maps/Erangel_Main \
+                -CookAll -Compressed -Unattended -NullRHI -stdout -FullStdOutLogOutput | tee /github/workspace/cook_map.log
+            "
 
       - name: Package Cooked Assets into .pak
         if: always()
         run: |
           sudo chmod -R 777 "${{ github.workspace }}"
           ls -la UE5Project/Saved/Cooked/ || true
-          if [ -d "UE5Project/Saved/Cooked/Android_ASTC/FortniteGame/Content" ]; then
+          COOKED_DIR=$(find UE5Project/Saved/Cooked -maxdepth 3 -name "Content" | head -n 1)
+          echo "Found Cooked Content at: $COOKED_DIR"
+          if [ -n "$COOKED_DIR" ]; then
             docker run --rm \
               -v "${{ github.workspace }}:/github/workspace" \
-              ghcr.io/epicgames/unreal-engine:dev-5.0.0 \
+              ghcr.io/epicgames/unreal-engine:dev-slim-5.0.0 \
               /home/ue4/UnrealEngine/Engine/Binaries/Linux/UnrealPak \
               "/github/workspace/pakchunk99-Erangel_P.pak" \
-              -Create="/github/workspace/UE5Project/Saved/Cooked/Android_ASTC/FortniteGame/Content" \
+              -Create="/github/workspace/$COOKED_DIR" \
               -compress
             sudo chmod -R 777 "${{ github.workspace }}"
           fi
