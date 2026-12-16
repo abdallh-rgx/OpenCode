@@ -33,7 +33,7 @@ jobs:
 
       - name: Build Map & Cook for Android_ASTC in UE 5.0.0
         run: |
-          mkdir -p UE5Project/Content
+          mkdir -p UE5Project/Content UE5Project/Intermediate UE5Project/Saved
           cat << 'EOF' > UE5Project/FortniteGame.uproject
           {
             "FileVersion": 3,
@@ -42,6 +42,7 @@ jobs:
             "Description": ""
           }
           EOF
+          chmod -R 777 "${{ github.workspace }}"
 
           docker run --rm \
             -v "${{ github.workspace }}:/github/workspace" \
@@ -61,6 +62,7 @@ jobs:
 
       - name: Package Cooked Assets into .pak
         run: |
+          chmod -R 777 "${{ github.workspace }}"
           docker run --rm \
             -v "${{ github.workspace }}:/github/workspace" \
             ghcr.io/epicgames/unreal-engine:dev-slim-5.0.0 \
