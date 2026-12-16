@@ -66,7 +66,7 @@ Console.WriteLine($"Saved {erangelObjects.Count} placements. Exporting {uniqueMe
 
 var exportOptions = new ExporterOptions
 {
-    MeshFormat = EMeshFormat.Gltf2,
+    MeshFormat = EMeshFormat.Obj,
     TextureFormat = ETextureFormat.Png,
     ExportMaterials = true
 };
@@ -89,4 +89,4 @@ foreach (var path in uniqueMeshPaths)
     }
 }
 
-Console.WriteLine($"Successfully exported {exportedCount} glTF meshes.");
+Console.WriteLine($"Successfully exported {exportedCount} OBJ meshes.");
