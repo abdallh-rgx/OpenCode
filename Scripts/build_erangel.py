@@ -8,22 +8,20 @@ meshes_root = "/github/workspace/ExtractedOutput/Meshes"
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
 editor_level_lib = unreal.EditorLevelLibrary()
 
-# إنشاء خريطة جديدة
 world_path = "/Game/Athena/Maps/Erangel_Main"
 unreal.EditorLevelLibrary.new_level(world_path)
 
 with open(layout_file, "r") as f:
     placements = json.load(f)
 
-# فهرسة جميع ملفات .obj المستخرجة مسبقاً لسرعة البحث
-obj_map = {}
+mesh_map = {}
 for root, _, files in os.walk(meshes_root):
     for file in files:
-        if file.lower().endswith(".obj"):
+        if file.lower().endswith((".gltf", ".glb")):
             key = os.path.splitext(file)[0].lower()
-            obj_map[key] = os.path.join(root, file)
+            mesh_map[key] = os.path.join(root, file)
 
-print(f"Found {len(obj_map)} .obj files on disk.")
+print(f"Found {len(mesh_map)} glTF/glb files on disk.")
 
 imported_cache = {}
 
@@ -40,28 +38,21 @@ def get_or_import_mesh(ue4_mesh_path):
         imported_cache[ue4_mesh_path] = asset
         return asset
 
-    obj_file = obj_map.get(mesh_name.lower())
-    if obj_file and os.path.exists(obj_file):
-        options = unreal.FbxImportUI()
-        options.import_mesh = True
-        options.import_textures = False
-        options.import_materials = False
-        options.automated_import_should_detect_type = False
-        options.mesh_type_to_import = unreal.FBXImportType.FBXIT_STATIC_MESH
-
+    src_file = mesh_map.get(mesh_name.lower())
+    if src_file and os.path.exists(src_file):
         task = unreal.AssetImportTask()
-        task.filename = obj_file
+        task.filename = src_file
         task.destination_path = dest_path
         task.destination_name = mesh_name
         task.automated = True
         task.save = True
         task.replace_existing = True
-        task.options = options
 
         asset_tools.import_asset_tasks([task])
         
-        if unreal.EditorAssetLibrary.does_asset_exist(full_ue5_path):
-            asset = unreal.EditorAssetLibrary.load_asset(full_ue5_path)
+        # التحقق من الأصول المستوردة حتى لو أضاف المحرك لاحقة للاسم
+        if task.imported_object_paths:
+            asset = unreal.EditorAssetLibrary.load_asset(task.imported_object_paths[0])
             imported_cache[ue4_mesh_path] = asset
             return asset
 
