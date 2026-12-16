@@ -1,4 +1,4 @@
-name: Build and Cook Erangel for Fortnite 21.30 (ASTC Hybrid)
+name: Build and Cook Erangel for Fortnite 21.30
 on:
   workflow_dispatch:
 
@@ -14,25 +14,15 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Setup .NET 8 & Export PUBG Meshes + Textures
+      - name: Setup .NET 8 & Export PUBG Meshes
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
 
-      - name: Run CUE4Parse Mesh & Layout Exporter
-        working-directory: Extractor
-        run: dotnet run -c Release
-
-      - name: Install ARM astcenc Compressor
+      - name: Run CUE4Parse Exporter & Convert pskx to obj
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq astcenc || true
-          if ! command -v astcenc &> /dev/null; then
-            curl -fL "https://github.com" -o astc.zip
-            unzip -q astc.zip -d astc_bin
-            chmod +x astc_bin/astcenc*
-            sudo cp astc_bin/astcenc-avx2 /usr/local/bin/astcenc || sudo cp astc_bin/astcenc-sse4.1 /usr/local/bin/astcenc
-          fi
-          which astcenc
+          cd Extractor && dotnet run -c Release
+          cd .. && python3 Scripts/pskx_to_obj.py
 
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v3
@@ -41,7 +31,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GHCR_TOKEN }}
 
-      - name: Build Map & Cook Base Assets in UE 5.0.0
+      - name: Build Map & Cook in UE 5.0.0
         run: |
           set -o pipefail
           mkdir -p UE5Project/Content UE5Project/Intermediate UE5Project/Saved
@@ -53,7 +43,6 @@ jobs:
             "Description": "",
             "Plugins": [
               { "Name": "PythonScriptPlugin", "Enabled": true },
-              { "Name": "GLTFImporter", "Enabled": true },
               { "Name": "EditorScriptingUtilities", "Enabled": true }
             ]
           }
@@ -78,20 +67,12 @@ jobs:
             -run=Cook -TargetPlatform=Linux -Map=/Game/Athena/Maps/Erangel_Main \
             -CookAll -Compressed -Unattended -NullRHI -stdout -FullStdOutLogOutput | tee cook_map.log
 
-      - name: Patch Textures to Android ASTC_6x6
-        run: |
-          sudo chmod -R 777 "${{ github.workspace }}"
-          COOKED_DIR=$(find UE5Project/Saved/Cooked -maxdepth 3 -name "Content" | head -n 1)
-          echo "Patching cooked assets in: $COOKED_DIR"
-          if [ -n "$COOKED_DIR" ]; then
-            dotnet run --project AstcPatcher -c Release -- "$COOKED_DIR" "ExtractedOutput/Meshes" "$(which astcenc)"
-          fi
-
-      - name: Package Final Android .pak
+      - name: Package Final .pak
         if: always()
         run: |
           sudo chmod -R 777 "${{ github.workspace }}"
           COOKED_DIR=$(find UE5Project/Saved/Cooked -maxdepth 3 -name "Content" | head -n 1)
+          echo "Packaging from: $COOKED_DIR"
           if [ -n "$COOKED_DIR" ]; then
             docker run --rm \
               -v "${{ github.workspace }}:/github/workspace" \
