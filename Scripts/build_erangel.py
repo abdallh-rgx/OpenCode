@@ -17,11 +17,11 @@ with open(layout_file, "r") as f:
 mesh_map = {}
 for root, _, files in os.walk(meshes_root):
     for file in files:
-        if file.lower().endswith((".gltf", ".glb")):
+        if file.lower().endswith(".obj"):
             key = os.path.splitext(file)[0].lower()
             mesh_map[key] = os.path.join(root, file)
 
-print(f"Found {len(mesh_map)} glTF/glb files on disk.")
+print(f"Found {len(mesh_map)} .obj files on disk.")
 
 imported_cache = {}
 
@@ -50,7 +50,6 @@ def get_or_import_mesh(ue4_mesh_path):
 
         asset_tools.import_asset_tasks([task])
         
-        # التحقق من الأصول المستوردة حتى لو أضاف المحرك لاحقة للاسم
         if task.imported_object_paths:
             asset = unreal.EditorAssetLibrary.load_asset(task.imported_object_paths[0])
             imported_cache[ue4_mesh_path] = asset
