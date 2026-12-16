@@ -1,6 +1,6 @@
 using CUE4Parse.FileProvider;
 using CUE4Parse.UE4.Versions;
-using CUE4Parse.UE4.Assets.Exports.StaticMesh;
+using CUE4Parse.UE4.Objects.UObject;
 using Newtonsoft.Json;
 
 var gameDir = Path.GetFullPath("../OGPGM/extracted");
@@ -11,43 +11,54 @@ var provider = new DefaultFileProvider(gameDir, SearchOption.AllDirectories, fal
 provider.Initialize();
 provider.Mount();
 
-Console.WriteLine($"Total files indexed: {provider.Files.Count}");
-
-var umapFiles = provider.Files.Values
-    .Where(f => f.Name.EndsWith(".umap", StringComparison.OrdinalIgnoreCase))
-    .Select(f => f.Path)
-    .ToList();
-
-File.WriteAllText(Path.Combine(outDir, "all_umaps.json"), JsonConvert.SerializeObject(umapFiles, Formatting.Indented));
-Console.WriteLine($"Found {umapFiles.Count} .umap files.");
-
 var mapObjects = new List<object>();
+var debugLogs = new List<string>();
+
 foreach (var file in provider.Files.Values)
 {
-    if (file.Path.Contains("Shooting_Range", StringComparison.OrdinalIgnoreCase) && 
+    if (file.Path.Contains("Shooting_Range", StringComparison.OrdinalIgnoreCase) &&
         file.Name.EndsWith(".umap", StringComparison.OrdinalIgnoreCase))
     {
-        Console.WriteLine($"Parsing map: {file.Path}");
+        debugLogs.Add($"=== Loading: {file.Path} ===");
         try
         {
             var pkg = provider.LoadPackage(file);
-            foreach (var export in pkg.GetExports())
+            var exports = pkg.GetExports().ToList();
+            debugLogs.Add($"Exports count: {exports.Count}");
+
+            foreach (var export in exports)
             {
-                if (export.TryGetValue(out UStaticMesh? mesh, "StaticMesh") && mesh != null)
+                if (export.ExportType.Contains("StaticMeshComponent", StringComparison.OrdinalIgnoreCase))
                 {
+                    string meshPath = "Unknown";
+                    if (export.TryGetValue(out FPackageIndex? meshIndex, "StaticMesh") && meshIndex != null)
+                    {
+                        meshPath = meshIndex.ResolvedObject?.GetPathName() ?? meshIndex.ToString();
+                    }
+
                     export.TryGetValue(out object? loc, "RelativeLocation");
                     export.TryGetValue(out object? rot, "RelativeRotation");
                     export.TryGetValue(out object? scale, "RelativeScale3D");
-                    mapObjects.Add(new { Map = file.Name, Mesh = mesh.GetPathName(), Location = loc, Rotation = rot, Scale = scale });
+
+                    mapObjects.Add(new
+                    {
+                        Map = file.Name,
+                        Component = export.Name,
+                        Mesh = meshPath,
+                        Location = loc,
+                        Rotation = rot,
+                        Scale = scale
+                    });
                 }
             }
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error in {file.Name}: {ex.Message}");
+            debugLogs.Add($"ERROR in {file.Name}: {ex.Message}\n{ex.StackTrace}");
         }
     }
 }
 
+File.WriteAllText(Path.Combine(outDir, "debug_log.txt"), string.Join("\n", debugLogs));
 File.WriteAllText(Path.Combine(outDir, "shooting_range_layout.json"), JsonConvert.SerializeObject(mapObjects, Formatting.Indented));
 Console.WriteLine($"Extracted {mapObjects.Count} map placements.");
