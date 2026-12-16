@@ -12,53 +12,53 @@ provider.Initialize();
 provider.Mount();
 
 var mapObjects = new List<object>();
-var debugLogs = new List<string>();
+var exportTypesSummary = new Dictionary<string, int>();
+var sampleProperties = new List<string>();
 
 foreach (var file in provider.Files.Values)
 {
     if (file.Path.Contains("Shooting_Range", StringComparison.OrdinalIgnoreCase) &&
         file.Name.EndsWith(".umap", StringComparison.OrdinalIgnoreCase))
     {
-        debugLogs.Add($"=== Loading: {file.Path} ===");
-        try
+        var pkg = provider.LoadPackage(file);
+        foreach (var export in pkg.GetExports())
         {
-            var pkg = provider.LoadPackage(file);
-            var exports = pkg.GetExports().ToList();
-            debugLogs.Add($"Exports count: {exports.Count}");
+            exportTypesSummary[export.ExportType] = exportTypesSummary.GetValueOrDefault(export.ExportType, 0) + 1;
 
-            foreach (var export in exports)
+            if (sampleProperties.Count < 40 && export.Properties.Count > 0)
             {
-                if (export.ExportType.Contains("StaticMeshComponent", StringComparison.OrdinalIgnoreCase))
-                {
-                    string meshPath = "Unknown";
-                    if (export.TryGetValue(out FPackageIndex? meshIndex, "StaticMesh") && meshIndex != null)
-                    {
-                        meshPath = meshIndex.ResolvedObject?.GetPathName() ?? meshIndex.ToString();
-                    }
-
-                    export.TryGetValue(out object? loc, "RelativeLocation");
-                    export.TryGetValue(out object? rot, "RelativeRotation");
-                    export.TryGetValue(out object? scale, "RelativeScale3D");
-
-                    mapObjects.Add(new
-                    {
-                        Map = file.Name,
-                        Component = export.Name,
-                        Mesh = meshPath,
-                        Location = loc,
-                        Rotation = rot,
-                        Scale = scale
-                    });
-                }
+                var propNames = string.Join(", ", export.Properties.Select(p => $"{p.Name.Text} ({p.Tag?.GetType().Name})"));
+                sampleProperties.Add($"[{file.Name}] {export.ExportType} '{export.Name}': {propNames}");
             }
-        }
-        catch (Exception ex)
-        {
-            debugLogs.Add($"ERROR in {file.Name}: {ex.Message}\n{ex.StackTrace}");
+
+            // التقاط أي كائن يحتوي على StaticMesh بغض النظر عن اسم الكلاس
+            var meshProp = export.Properties.FirstOrDefault(p => p.Name.Text.Contains("StaticMesh", StringComparison.OrdinalIgnoreCase));
+            if (meshProp != null)
+            {
+                export.TryGetValue(out object? loc, "RelativeLocation");
+                export.TryGetValue(out object? rot, "RelativeRotation");
+                export.TryGetValue(out object? scale, "RelativeScale3D");
+
+                mapObjects.Add(new
+                {
+                    Map = file.Name,
+                    Type = export.ExportType,
+                    Component = export.Name,
+                    Mesh = meshProp.Tag?.GenericValue?.ToString() ?? "Found",
+                    Location = loc,
+                    Rotation = rot,
+                    Scale = scale
+                });
+            }
         }
     }
 }
 
-File.WriteAllText(Path.Combine(outDir, "debug_log.txt"), string.Join("\n", debugLogs));
+File.WriteAllText(Path.Combine(outDir, "types_and_props.txt"),
+    "=== EXPORT TYPES ===\n" +
+    string.Join("\n", exportTypesSummary.OrderByDescending(x => x.Value).Select(x => $"{x.Key}: {x.Value}")) +
+    "\n\n=== SAMPLE PROPERTIES ===\n" +
+    string.Join("\n", sampleProperties));
+
 File.WriteAllText(Path.Combine(outDir, "shooting_range_layout.json"), JsonConvert.SerializeObject(mapObjects, Formatting.Indented));
-Console.WriteLine($"Extracted {mapObjects.Count} map placements.");
+Console.WriteLine($"Extracted {mapObjects.Count} items.");
