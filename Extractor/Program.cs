@@ -11,54 +11,76 @@ var provider = new DefaultFileProvider(gameDir, SearchOption.AllDirectories, fal
 provider.Initialize();
 provider.Mount();
 
-var mapObjects = new List<object>();
-var exportTypesSummary = new Dictionary<string, int>();
-var sampleProperties = new List<string>();
+var erangelObjects = new List<object>();
+var spawnPoints = new List<object>();
+var uniqueMeshes = new HashSet<string>();
 
 foreach (var file in provider.Files.Values)
 {
-    if (file.Path.Contains("Shooting_Range", StringComparison.OrdinalIgnoreCase) &&
-        file.Name.EndsWith(".umap", StringComparison.OrdinalIgnoreCase))
+    // استهداف خريطة Erangel (PUBG_Forest) وتجاهل ملفات الـ LOD و PVE المكررة
+    if (file.Path.Contains("Maps/PUBG_Forest", StringComparison.OrdinalIgnoreCase) &&
+        file.Name.EndsWith(".umap", StringComparison.OrdinalIgnoreCase) &&
+        !file.Path.Contains("LOD", StringComparison.OrdinalIgnoreCase) &&
+        !file.Path.Contains("PVE", StringComparison.OrdinalIgnoreCase))
     {
-        var pkg = provider.LoadPackage(file);
-        foreach (var export in pkg.GetExports())
+        Console.WriteLine($"Parsing Erangel tile: {file.Name}");
+        try
         {
-            exportTypesSummary[export.ExportType] = exportTypesSummary.GetValueOrDefault(export.ExportType, 0) + 1;
-
-            if (sampleProperties.Count < 40 && export.Properties.Count > 0)
+            var pkg = provider.LoadPackage(file);
+            foreach (var export in pkg.GetExports())
             {
-                var propNames = string.Join(", ", export.Properties.Select(p => $"{p.Name.Text} ({p.Tag?.GetType().Name})"));
-                sampleProperties.Add($"[{file.Name}] {export.ExportType} '{export.Name}': {propNames}");
-            }
-
-            // التقاط أي كائن يحتوي على StaticMesh بغض النظر عن اسم الكلاس
-            var meshProp = export.Properties.FirstOrDefault(p => p.Name.Text.Contains("StaticMesh", StringComparison.OrdinalIgnoreCase));
-            if (meshProp != null)
-            {
-                export.TryGetValue(out object? loc, "RelativeLocation");
-                export.TryGetValue(out object? rot, "RelativeRotation");
-                export.TryGetValue(out object? scale, "RelativeScale3D");
-
-                mapObjects.Add(new
+                // 1. استخراج المباني والأشجار والصخور
+                if (export.ExportType.Contains("StaticMeshComponent", StringComparison.OrdinalIgnoreCase))
                 {
-                    Map = file.Name,
-                    Type = export.ExportType,
-                    Component = export.Name,
-                    Mesh = meshProp.Tag?.GenericValue?.ToString() ?? "Found",
-                    Location = loc,
-                    Rotation = rot,
-                    Scale = scale
-                });
+                    if (export.TryGetValue(out FPackageIndex? meshIndex, "StaticMesh") && meshIndex != null)
+                    {
+                        var meshPath = meshIndex.ResolvedObject?.GetPathName() ?? "";
+                        if (!string.IsNullOrEmpty(meshPath))
+                        {
+                            uniqueMeshes.Add(meshPath);
+                            export.TryGetValue(out object? loc, "RelativeLocation");
+                            export.TryGetValue(out object? rot, "RelativeRotation");
+                            export.TryGetValue(out object? scale, "RelativeScale3D");
+
+                            erangelObjects.Add(new
+                            {
+                                Tile = file.Name,
+                                Type = export.ExportType,
+                                Mesh = meshPath,
+                                Location = loc,
+                                Rotation = rot,
+                                Scale = scale
+                            });
+                        }
+                    }
+                }
+                // 2. استخراج نقاط ظهور المركبات والأسلحة (Spawners)
+                else if (export.ExportType.StartsWith("BP_VH_", StringComparison.OrdinalIgnoreCase) ||
+                         export.ExportType.Contains("Weapon", StringComparison.OrdinalIgnoreCase) ||
+                         export.ExportType.Contains("Pickup", StringComparison.OrdinalIgnoreCase))
+                {
+                    export.TryGetValue(out object? loc, "RelativeLocation");
+                    export.TryGetValue(out object? rot, "RelativeRotation");
+                    spawnPoints.Add(new
+                    {
+                        Tile = file.Name,
+                        Class = export.ExportType,
+                        Name = export.Name,
+                        Location = loc,
+                        Rotation = rot
+                    });
+                }
             }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Skipped {file.Name}: {ex.Message}");
         }
     }
 }
 
-File.WriteAllText(Path.Combine(outDir, "types_and_props.txt"),
-    "=== EXPORT TYPES ===\n" +
-    string.Join("\n", exportTypesSummary.OrderByDescending(x => x.Value).Select(x => $"{x.Key}: {x.Value}")) +
-    "\n\n=== SAMPLE PROPERTIES ===\n" +
-    string.Join("\n", sampleProperties));
+File.WriteAllText(Path.Combine(outDir, "erangel_layout.json"), JsonConvert.SerializeObject(erangelObjects));
+File.WriteAllText(Path.Combine(outDir, "erangel_spawns.json"), JsonConvert.SerializeObject(spawnPoints, Formatting.Indented));
+File.WriteAllText(Path.Combine(outDir, "erangel_required_meshes.txt"), string.Join("\n", uniqueMeshes.OrderBy(x => x)));
 
-File.WriteAllText(Path.Combine(outDir, "shooting_range_layout.json"), JsonConvert.SerializeObject(mapObjects, Formatting.Indented));
-Console.WriteLine($"Extracted {mapObjects.Count} items.");
+Console.WriteLine($"Done! Meshes placed: {erangelObjects.Count}, Unique meshes: {uniqueMeshes.Count}, Spawns: {spawnPoints.Count}");
