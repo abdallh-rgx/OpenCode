@@ -6,9 +6,9 @@ jobs:
   build-and-cook:
     runs-on: ubuntu-latest
     steps:
-      - name: Free Maximum Disk Space
+      - name: Free Disk Space (Keep Android SDK)
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/* /usr/local/share/boost /usr/local/share/chromium
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/* /usr/local/share/boost /usr/local/share/chromium
           sudo docker image prune --all --force || true
           df -h
 
@@ -29,21 +29,18 @@ jobs:
           rm -rf OGPGM Extractor
           df -h
 
-      - name: Download Android NDK r21e & Commandline Tools
+      - name: Install Android NDK r21e via SDK Manager
         run: |
-          mkdir -p android-sdk/cmdline-tools
-          curl -fL "https://google.com" -o ndk.zip
-          unzip -q ndk.zip -d android-sdk/
-          mv android-sdk/android-ndk-r21e android-sdk/ndk-r21e
-          rm -f ndk.zip
-
-          curl -fL "https://dl.google.com/android/repository/commandlinetools-linux-9477386_latest.zip" -o cmdtools.zip
-          unzip -q cmdtools.zip -d android-sdk/cmdline-tools/
-          mv android-sdk/cmdline-tools/cmdline-tools android-sdk/cmdline-tools/latest
-          rm -f cmdtools.zip
-
-          yes | android-sdk/cmdline-tools/latest/bin/sdkmanager --sdk_root=android-sdk "platforms;android-28" "build-tools;28.0.3" "platform-tools" > /dev/null
-          sudo chmod -R 777 android-sdk
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SDKMGR=$(find "$SDK_DIR" -name "sdkmanager" | head -n 1)
+          echo "Using sdkmanager at: $SDKMGR"
+          yes | "$SDKMGR" --sdk_root="$SDK_DIR" "ndk;21.4.7075529" "platforms;android-28" "build-tools;28.0.3" > /dev/null
+          mkdir -p android-sdk
+          ln -s "$SDK_DIR/platforms" android-sdk/platforms
+          ln -s "$SDK_DIR/build-tools" android-sdk/build-tools
+          ln -s "$SDK_DIR/platform-tools" android-sdk/platform-tools
+          ln -s "$SDK_DIR/ndk/21.4.7075529" android-sdk/ndk-r21e
+          sudo chmod -R 777 "$SDK_DIR" android-sdk
 
       - name: Login to GitHub Container Registry
         uses: docker/login-action@v3
@@ -55,6 +52,7 @@ jobs:
       - name: Compile Android Modules, Build Map & Cook Android_ASTC
         run: |
           set -o pipefail
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           mkdir -p UE5Project/Content UE5Project/Intermediate UE5Project/Saved
           cat << 'EOF' > UE5Project/FortniteGame.uproject
           {
@@ -73,9 +71,10 @@ jobs:
 
           docker run --rm \
             -v "${{ github.workspace }}:/github/workspace" \
-            -e ANDROID_HOME="/github/workspace/android-sdk" \
-            -e ANDROID_NDK_ROOT="/github/workspace/android-sdk/ndk-r21e" \
-            -e NDKROOT="/github/workspace/android-sdk/ndk-r21e" \
+            -v "$SDK_DIR:$SDK_DIR" \
+            -e ANDROID_HOME="$SDK_DIR" \
+            -e ANDROID_NDK_ROOT="$SDK_DIR/ndk/21.4.7075529" \
+            -e NDKROOT="$SDK_DIR/ndk/21.4.7075529" \
             ghcr.io/epicgames/unreal-engine:dev-slim-5.0.0 \
             bash -c "
               set -e
