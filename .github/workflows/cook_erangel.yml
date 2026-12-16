@@ -32,12 +32,12 @@ jobs:
       - name: Download Android NDK r21e & Commandline Tools
         run: |
           mkdir -p android-sdk/cmdline-tools
-          wget -q https://google.com -O ndk.zip
+          curl -fL "https://google.com" -o ndk.zip
           unzip -q ndk.zip -d android-sdk/
           mv android-sdk/android-ndk-r21e android-sdk/ndk-r21e
           rm -f ndk.zip
 
-          wget -q https://google.com -O cmdtools.zip
+          curl -fL "https://dl.google.com/android/repository/commandlinetools-linux-9477386_latest.zip" -o cmdtools.zip
           unzip -q cmdtools.zip -d android-sdk/cmdline-tools/
           mv android-sdk/cmdline-tools/cmdline-tools android-sdk/cmdline-tools/latest
           rm -f cmdtools.zip
@@ -127,3 +127,4 @@ jobs:
             pakchunk99-Erangel_P.pak
             build_map.log
             cook_map.log
+ 
