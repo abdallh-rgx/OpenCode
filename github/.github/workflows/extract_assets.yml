@@ -1,0 +1,25 @@
+name: Extract PUBG Mobile Assets
+on:
+  workflow_dispatch:
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout OpenCode Repo
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Run CUE4Parse Extractor
+        working-directory: Extractor
+        run: dotnet run -c Release
+
+      - name: Upload Extracted JSON & Assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: pubg-extracted-data
+          path: ExtractedOutput/
