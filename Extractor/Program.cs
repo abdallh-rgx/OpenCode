@@ -2,7 +2,7 @@ using CUE4Parse.FileProvider;
 using CUE4Parse.UE4.Versions;
 using CUE4Parse.UE4.Objects.UObject;
 using CUE4Parse.UE4.Assets.Exports.StaticMesh;
-using CUE4Parse.UE4.Assets.Objects;
+using CUE4Parse.UE4.Assets.Exports.Component.StaticMesh;
 using CUE4Parse.UE4.Objects.Core.Math;
 using CUE4Parse_Conversion;
 using CUE4Parse_Conversion.Meshes;
@@ -46,25 +46,23 @@ foreach (var file in provider.Files.Values)
                         export.TryGetValue(out FVector compScale, "RelativeScale3D");
                         if (compScale.IsZero()) compScale = new FVector(1, 1, 1);
 
-                        // استخراج آلاف المباني والأشجار المتكررة من PerInstanceSMData
-                        if (export.TryGetValue(out UScriptArray? instances, "PerInstanceSMData") && instances != null && instances.Properties.Count > 0)
+                        // قراءة نسخ المباني والأشجار مباشرة من كلاس UInstancedStaticMeshComponent
+                        if (export is UInstancedStaticMeshComponent ism && ism.PerInstanceSMData != null && ism.PerInstanceSMData.Length > 0)
                         {
-                            foreach (var instTag in instances.Properties)
+                            foreach (var inst in ism.PerInstanceSMData)
                             {
-                                if (instTag.GenericValue is FStructFallback instStruct &&
-                                    instStruct.TryGetValue(out FMatrix transform, "Transform"))
+                                var t = inst.TransformData;
+                                var rot = t.Rotation.Rotator();
+                                var sc = t.Scale3D;
+                                if (sc.IsZero()) sc = new FVector(1, 1, 1);
+
+                                erangelObjects.Add(new
                                 {
-                                    var origin = transform.GetOrigin();
-                                    var rot = transform.Rotator();
-                                    var scale = transform.GetScaleVector();
-                                    erangelObjects.Add(new
-                                    {
-                                        Mesh = meshPath,
-                                        Loc = new[] { compLoc.X + origin.X, compLoc.Y + origin.Y, compLoc.Z + origin.Z },
-                                        Rot = new[] { rot.Pitch, rot.Yaw, rot.Roll },
-                                        Scale = new[] { scale.X * compScale.X, scale.Y * compScale.Y, scale.Z * compScale.Z }
-                                    });
-                                }
+                                    Mesh = meshPath,
+                                    Loc = new[] { compLoc.X + t.Translation.X, compLoc.Y + t.Translation.Y, compLoc.Z + t.Translation.Z },
+                                    Rot = new[] { rot.Pitch, rot.Yaw, rot.Roll },
+                                    Scale = new[] { sc.X * compScale.X, sc.Y * compScale.Y, sc.Z * compScale.Z }
+                                });
                             }
                         }
                         else
@@ -88,7 +86,6 @@ foreach (var file in provider.Files.Values)
 File.WriteAllText(Path.Combine(outDir, "erangel_layout.json"), JsonConvert.SerializeObject(erangelObjects));
 Console.WriteLine($"Saved {erangelObjects.Count} total placements! Exporting {uniqueMeshPaths.Count} unique meshes...");
 
-// فهرسة جميع ملفات .uasset الفعلية على القرص لربطها مباشرة دون الاعتماد على /Game/
 var uassetLookup = provider.Files.Values
     .Where(f => f.Name.EndsWith(".uasset", StringComparison.OrdinalIgnoreCase))
     .ToList();
@@ -105,7 +102,6 @@ foreach (var path in uniqueMeshPaths)
 {
     try
     {
-        // تحويل "/Game/Arts_Scenes/Meshs/Buildings/Building020.Building020" إلى "Arts_Scenes/Meshs/Buildings/Building020.uasset"
         var relPath = path.Split('.')[0].Replace("/Game/", "") + ".uasset";
         var matchedFile = uassetLookup.FirstOrDefault(f => f.Path.EndsWith(relPath, StringComparison.OrdinalIgnoreCase));
 
@@ -128,4 +124,4 @@ foreach (var path in uniqueMeshPaths)
 }
 
 var exportedFiles = Directory.GetFiles(meshesDir, "*.*", SearchOption.AllDirectories);
-Console.WriteLine($"Successfully exported {exportedCount}/{uniqueMeshPaths.Count} meshes ({exportedFiles.Length} files on disk).");
+Console.WriteLine($"Exported {exportedCount}/{uniqueMeshPaths.Count} meshes ({exportedFiles.Length} files on disk).");
