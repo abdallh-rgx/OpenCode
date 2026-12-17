@@ -46,7 +46,7 @@ foreach (var file in provider.Files.Values)
                         export.TryGetValue(out FVector compScale, "RelativeScale3D");
                         if (compScale.IsZero()) compScale = new FVector(1, 1, 1);
 
-                        // التحقق من وجود نسخ متعددة (HISM / ISM) داخل نفس المكوّن
+                        // استخراج آلاف المباني والأشجار المتكررة من PerInstanceSMData
                         if (export.TryGetValue(out UScriptArray? instances, "PerInstanceSMData") && instances != null && instances.Properties.Count > 0)
                         {
                             foreach (var instTag in instances.Properties)
@@ -59,7 +59,6 @@ foreach (var file in provider.Files.Values)
                                     var scale = transform.GetScaleVector();
                                     erangelObjects.Add(new
                                     {
-                                        Tile = file.Name,
                                         Mesh = meshPath,
                                         Loc = new[] { compLoc.X + origin.X, compLoc.Y + origin.Y, compLoc.Z + origin.Z },
                                         Rot = new[] { rot.Pitch, rot.Yaw, rot.Roll },
@@ -72,7 +71,6 @@ foreach (var file in provider.Files.Values)
                         {
                             erangelObjects.Add(new
                             {
-                                Tile = file.Name,
                                 Mesh = meshPath,
                                 Loc = new[] { compLoc.X, compLoc.Y, compLoc.Z },
                                 Rot = new[] { compRot.Pitch, compRot.Yaw, compRot.Roll },
@@ -88,7 +86,12 @@ foreach (var file in provider.Files.Values)
 }
 
 File.WriteAllText(Path.Combine(outDir, "erangel_layout.json"), JsonConvert.SerializeObject(erangelObjects));
-Console.WriteLine($"Saved {erangelObjects.Count} total placements. Exporting {uniqueMeshPaths.Count} unique meshes...");
+Console.WriteLine($"Saved {erangelObjects.Count} total placements! Exporting {uniqueMeshPaths.Count} unique meshes...");
+
+// فهرسة جميع ملفات .uasset الفعلية على القرص لربطها مباشرة دون الاعتماد على /Game/
+var uassetLookup = provider.Files.Values
+    .Where(f => f.Name.EndsWith(".uasset", StringComparison.OrdinalIgnoreCase))
+    .ToList();
 
 var exportOptions = new ExporterOptions
 {
@@ -102,22 +105,27 @@ foreach (var path in uniqueMeshPaths)
 {
     try
     {
-        // تحويل المسار من /Game/... إلى المسار الكامل داخل ShadowTrackerExtra
-        var cleanPath = path.Split('.')[0].Replace("/Game/", "ShadowTrackerExtra/Content/");
-        if (provider.TryLoadObject<UStaticMesh>(path, out var staticMesh) ||
-            provider.TryLoadObject<UStaticMesh>(cleanPath, out staticMesh))
+        // تحويل "/Game/Arts_Scenes/Meshs/Buildings/Building020.Building020" إلى "Arts_Scenes/Meshs/Buildings/Building020.uasset"
+        var relPath = path.Split('.')[0].Replace("/Game/", "") + ".uasset";
+        var matchedFile = uassetLookup.FirstOrDefault(f => f.Path.EndsWith(relPath, StringComparison.OrdinalIgnoreCase));
+
+        if (matchedFile != null)
         {
-            var exporter = new MeshExporter(staticMesh, exportOptions);
-            exporter.TryWriteToDir(new DirectoryInfo(meshesDir), out _, out _);
-            exportedCount++;
+            var meshPkg = provider.LoadPackage(matchedFile);
+            var staticMesh = meshPkg.GetExports().OfType<UStaticMesh>().FirstOrDefault();
+            if (staticMesh != null)
+            {
+                var exporter = new MeshExporter(staticMesh, exportOptions);
+                exporter.TryWriteToDir(new DirectoryInfo(meshesDir), out _, out _);
+                exportedCount++;
+            }
         }
     }
     catch (Exception ex)
     {
-        Console.WriteLine($"Failed mesh {path}: {ex.Message}");
+        Console.WriteLine($"Failed {path}: {ex.Message}");
     }
 }
 
 var exportedFiles = Directory.GetFiles(meshesDir, "*.*", SearchOption.AllDirectories);
-Console.WriteLine($"Successfully exported {exportedCount} ActorX meshes ({exportedFiles.Length} files on disk).");
- 
+Console.WriteLine($"Successfully exported {exportedCount}/{uniqueMeshPaths.Count} meshes ({exportedFiles.Length} files on disk).");
